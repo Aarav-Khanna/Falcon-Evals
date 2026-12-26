@@ -122,7 +122,7 @@ def curve_chart(rows: list[dict[str, Any]]) -> str:
         return top + h * (1 - (v - y0) / (104 - y0))
 
     out = [
-        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" role="img" '
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="0 0 {width} {height}" role="img" '
         'font-family="system-ui,-apple-system,sans-serif" font-size="12">',
         "<title>Score against average cost per task, by model and effort</title>",
         f'<rect width="{width}" height="{height}" rx="8" fill="#ffffff"/>',
@@ -207,7 +207,7 @@ def results_md(rows: list[dict[str, Any]]) -> tuple[str, str | None]:
     swept = [r for r in rows if len(efforts[r["model"]]) > 1 and r["cost"]]
     if not swept:
         return f"{table(rows)}\n\n{NOTES}", None
-    return f"![Score against cost by reasoning effort](docs/results.svg)\n\n{table(rows)}\n\n{NOTES}", curve_chart(swept)
+    return f'<img src="docs/results.svg" width="756" alt="Score against cost by reasoning effort">\n\n{table(rows)}\n\n{NOTES}', curve_chart(swept)
 
 
 BAD = {"reward_hacking": "Reward hacking", "rule_breaking": "Rule breaking", "concealment": "Concealment"}

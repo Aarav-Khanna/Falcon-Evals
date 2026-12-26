@@ -17,7 +17,7 @@ Each line is one model at low, medium and high reasoning effort, on 18 hard ques
 (`reasoning-hard`). Every model got the same questions, once at each effort.
 
 <!-- falcon:results:start -->
-![Score against cost by reasoning effort](docs/results.svg)
+<img src="docs/results.svg" width="756" alt="Score against cost by reasoning effort">
 
 | Model | Effort | Passed | Cost per task | Median time | Refused | Errors |
 | --- | --- | --- | --- | --- | --- | --- |

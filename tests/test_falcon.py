@@ -174,7 +174,8 @@ def rows(*points):
 
 def test_curve_chart_uses_a_log_scale():
     svg = results.curve_chart(rows(("a/x", "low", 0.001, 0.5), ("a/x", "medium", 0.01, 0.7), ("a/x", "high", 0.1, 0.9)))
-    ET.fromstring(svg)
+    root = ET.fromstring(svg)
+    assert root.get("viewBox") == f"0 0 {root.get('width')} {root.get('height')}"
     xs = [float(p.split(",")[0]) for p in re.search(r'points="([^"]+)"', svg)[1].split()]
     assert xs[1] - xs[0] == pytest.approx(xs[2] - xs[1], abs=0.2)
 
