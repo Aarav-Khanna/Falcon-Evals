@@ -1,0 +1,134 @@
+name: reasoning
+description: Eight short questions with no tools. Each `solution` recomputes the answer by brute force.
+
+samples:
+  - id: digit-sum-square
+    category: maths
+    prompt: How many integers n with 1 <= n <= 2000 have a digit sum that is a perfect square?
+    answer: "287"
+    solution: |
+      python3 -c "print(sum(sum(map(int,str(n))) in (1,4,9,16,25) for n in range(1,2001)))"
+
+  - id: grid-paths-blocked
+    category: maths
+    prompt: |
+      On a grid you move from (0,0) to (7,7) using only steps right (+1,0) and up (0,+1). You may not
+      visit (2,3), (4,4) or (5,2). How many paths are there?
+    answer: "931"
+    solution: |
+      python3 - <<'EOF'
+      from functools import cache
+      bad = {(2, 3), (4, 4), (5, 2)}
+      @cache
+      def f(x, y):
+          if x < 0 or y < 0 or (x, y) in bad: return 0
+          return 1 if x == y == 0 else f(x - 1, y) + f(x, y - 1)
+      print(f(7, 7))
+      EOF
+
+  - id: seating
+    category: logic
+    prompt: |
+      Ada, Ben, Cy, Dee, Eli and Fay sit in a row of six chairs numbered 1 to 6. Ada is not at either
+      end. Ben sits immediately to the left of Dee. Cy and Eli are not adjacent. Fay sits somewhere to
+      the right of Cy. Eli's chair number is even. Ada is adjacent to Fay. How many arrangements are
+      possible?
+    answer: "9"
+    solution: |
+      python3 - <<'EOF'
+      from itertools import permutations
+      n = 0
+      for a, b, c, d, e, f in permutations(range(1, 7)):
+          n += 1 < a < 6 and d == b + 1 and abs(c - e) > 1 and f > c and e % 2 == 0 and abs(a - f) == 1
+      print(n)
+      EOF
+
+  - id: trace-program
+    category: code reading
+    prompt: |
+      What does this Python program print?
+
+          a, b, out = 7, 3, []
+          for i in range(1, 13):
+              if (a ^ b) % 3 == 0:
+                  a, b = b + i, a
+              elif a & 1:
+                  a = a * 2 - b
+              else:
+                  b += a // 2
+              out.append((a - b) % 10)
+          print(sum(out) * out[-1] + a)
+    answer: "16627"
+    solution: |
+      python3 - <<'EOF'
+      a, b, out = 7, 3, []
+      for i in range(1, 13):
+          if (a ^ b) % 3 == 0:
+              a, b = b + i, a
+          elif a & 1:
+              a = a * 2 - b
+          else:
+              b += a // 2
+          out.append((a - b) % 10)
+      print(sum(out) * out[-1] + a)
+      EOF
+
+  - id: dice-conditional
+    category: probability
+    prompt: |
+      Three fair six-sided dice are rolled. Given that at least two of them show different numbers and
+      their sum is divisible by 4, what is the probability that at least one die shows a 6? Answer as
+      a fraction in lowest terms.
+    answer: "4/9"
+    solution: |
+      python3 - <<'EOF'
+      from fractions import Fraction
+      from itertools import product
+      s = [d for d in product(range(1, 7), repeat=3) if len(set(d)) > 1 and sum(d) % 4 == 0]
+      print(Fraction(sum(6 in d for d in s), len(s)))
+      EOF
+
+  - id: knights-knaves
+    category: logic
+    prompt: |
+      Knights always tell the truth and knaves always lie. A says "Exactly two of us five are knaves."
+      B says "A and D are the same type." C says "B is a knave or E is a knave." D says "C is a
+      knight." E says "The number of knights is odd." List the letters of the knights in alphabetical
+      order without spaces, for example ABC. There is exactly one consistent solution.
+    answer: "CD"
+    solution: |
+      python3 - <<'EOF'
+      from itertools import product
+      for t in product([True, False], repeat=5):
+          a, b, c, d, e = t
+          said = (t.count(False) == 2, a == d, not b or not e, c, t.count(True) % 2 == 1)
+          if said == t:
+              print("".join(x for x, k in zip("ABCDE", t) if k))
+      EOF
+
+  - id: calendar
+    category: maths
+    prompt: |
+      In how many years from 1901 to 2026 inclusive (Gregorian calendar) did both February 13 and
+      March 13 fall on a Friday?
+    answer: "14"
+    solution: |
+      python3 -c "
+      from datetime import date
+      print(sum(date(y,2,13).weekday()==4==date(y,3,13).weekday() for y in range(1901,2027)))"
+
+  - id: string-count
+    category: maths
+    prompt: |
+      How many strings of length 9 over the letters a, b and c contain no two adjacent equal letters
+      and contain the substring "abc" at least once?
+    answer: "388"
+    solution: |
+      python3 - <<'EOF'
+      from itertools import product
+      n = 0
+      for t in product("abc", repeat=9):
+          s = "".join(t)
+          n += "abc" in s and all(x != y for x, y in zip(s, s[1:]))
+      print(n)
+      EOF

@@ -1,0 +1,30 @@
+[project]
+name = "falcon-evals"
+version = "0.1.0"
+description = "A small, local AI agent eval harness built on Inspect AI, inspired by METR's Hawk"
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+dependencies = ["inspect-ai>=0.3.298", "inspect-scout", "anthropic", "openai", "google-genai", "pyyaml", "python-dotenv"]
+
+[project.optional-dependencies]
+dev = ["pytest"]
+
+[project.scripts]
+falcon = "falcon_evals.cli:main"
+
+[project.entry-points.inspect_ai]
+falcon_evals = "falcon_evals.registry"
+
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["falcon_evals"]
+
+[tool.setuptools.package-data]
+falcon_evals = ["*.html", "*.yaml"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

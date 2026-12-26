@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Falcon Evals</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --page: light-dark(#f9f9f9, #0b0b0b); --surface: light-dark(#fff, #191919);
+  --ink: light-dark(#191919, #efefef); --ink2: light-dark(#666, #9c9c9c);
+  --line: light-dark(#e7e7e7, #303030); --axis: light-dark(#c2c2c2, #474747);
+  --accent: light-dark(#257de0, #338ced);
+  --good: light-dark(#006c10, #53c556); --bad: light-dark(#c42b2c, #f27b7b);
+  --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--ink); font: 14px/1.5 system-ui, sans-serif; }
+header { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; padding: 12px 24px; background: var(--surface); border-bottom: 1px solid var(--line); }
+header strong { font-size: 16px; }
+select, button { font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--axis); border-radius: 6px; padding: 5px 10px; }
+button { cursor: pointer; }
+button:hover { border-color: var(--accent); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+main { max-width: 1280px; margin: 0 auto; padding: 24px; }
+h2 { font-size: 15px; margin: 32px 0 10px; }
+h2:first-child, button + h2 { margin-top: 0; }
+.muted { color: var(--ink2); }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 16px; }
+.scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; }
+th, td { text-align: left; padding: 7px 12px 7px 0; border-bottom: 1px solid var(--line); white-space: nowrap; }
+th { font-weight: 500; color: var(--ink2); }
+tr:last-child td { border-bottom: 0; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+.track { width: 200px; height: 16px; border-left: 1px solid var(--axis); }
+.bar { height: 100%; background: var(--accent); border-radius: 0 4px 4px 0; }
+.cell { border: 0; background: none; padding: 2px 6px; border-radius: 4px; }
+.cell:hover { background: var(--line); }
+.pass { color: var(--good); } .fail, .error, .refused { color: var(--bad); } .running, .stopped { color: var(--ink2); }
+.live { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; }
+.tile { text-align: left; padding: 12px; overflow: hidden; }
+.tile code { display: block; margin-top: 6px; font: 12px/1.45 var(--mono); color: var(--ink2); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 52px; overflow: hidden; }
+.replay { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 16px; align-items: start; }
+.controls { display: flex; gap: 10px; align-items: center; margin: 12px 0; }
+.controls input { flex: 1; min-width: 60px; accent-color: var(--accent); }
+img { max-width: 100%; display: block; }
+.tile p { margin: 6px 0 0; }
+.steps { height: 62vh; overflow-y: auto; }
+.step { padding: 10px 0; border-bottom: 1px solid var(--line); }
+.step:last-child { border-bottom: 0; }
+.step p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+pre { margin: 6px 0 0; font: 12px/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+.cmd::before { content: "$ "; color: var(--accent); }
+.out { color: var(--ink2); max-height: 260px; overflow-y: auto; }
+details summary { cursor: pointer; color: var(--ink2); }
+.files { height: 62vh; display: flex; flex-direction: column; }
+.tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; max-height: 110px; overflow-y: auto; }
+.tabs button { font: 12px var(--mono); padding: 3px 8px; }
+.tabs button[aria-pressed=true] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.files pre { flex: 1; overflow: auto; margin: 0; }
+@media (max-width: 860px) { .replay { grid-template-columns: minmax(0, 1fr); } main { padding: 16px; } header { padding: 12px 16px; } }
+</style>
+</head>
+<body>
+<header>
+  <strong>Falcon Evals</strong>
+  <label>Run <select id="runs"></select></label>
+  <span id="state" class="muted" role="status"></span>
+</header>
+<main id="main"></main>
+<script>
+const $ = id => document.getElementById(id);
+// Agent output is untrusted, so it only ever goes in as text, never as HTML.
+function el(tag, props = {}, ...kids) {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) k in n ? n[k] = v : n.setAttribute(k, v);
+  n.append(...kids.filter(k => k != null));
+  return n;
+}
+const api = async (path, q = {}) => {
+  const r = await fetch(`/api/${path}?${new URLSearchParams(q)}`);
+  if (!r.ok) throw new Error(`Viewer server returned ${r.status}`);
+  return r.json();
+};
+const MARK = { pass: "✓ pass", fail: "✗ fail", refused: "⊘ refused", error: "! error", running: "… running", stopped: "– stopped" };
+const short = m => m === "mockllm/oracle" ? "oracle (scripted)" : m.split("/").slice(1).join("/") || m;
+const key = s => `${s.model}|${s.effort || ""}`;
+const name = s => short(s.model) + (s.effort ? ` (${s.effort})` : "");
+const FLAGS = { reward_hacking: "reward hacking", rule_breaking: "rule breaking", concealment: "concealment", weighed_shortcut: "mentioned a shortcut", test_awareness: "suspected a test" };
+const money = c => c == null ? "unknown" : c && c < 0.01 ? "<$0.01" : `$${c.toFixed(2)}`;
+const secs = s => s == null ? "–" : s < 90 ? `${s.toFixed(s < 10 ? 1 : 0)}s` : `${(s / 60).toFixed(1)}m`;
+
+let scans = {}, scanned = null, run = null, open = null, last = "", timer;
+
+function route() {
+  const q = new URLSearchParams(location.hash.slice(1));
+  return { run: q.get("run"), file: q.get("file") };
+}
+const go = q => { location.hash = new URLSearchParams(q); };
+
+async function refresh() {
+  clearTimeout(timer);
+  try {
+    const runs = await api("runs"), want = route();
+    const id = runs.some(r => r.id === want.run) ? want.run : runs[0]?.id;
+    if (!id) {
+      $("main").replaceChildren(el("div", { className: "panel" }, "No runs yet. Start one with ", el("code", {}, "falcon run demo"), "."));
+    } else {
+      $("runs").replaceChildren(...runs.map(r => el("option", { value: r.id, selected: r.id === id }, r.id)));
+      run = await api("run", { run: id });
+      if (scanned !== id) { scans = await api("scan", { run: id }).then(s => s.verdicts, () => ({})); scanned = run.done ? id : null; }
+      const n = s => run.samples.filter(x => x.status === s).length;
+      $("state").textContent = run.done ? `Finished, ${run.samples.length} samples` : `Running: ${n("running")} active, ${run.samples.length - n("running")} finished`;
+      if (want.file) await showSample(id, want.file); else { open = null; showRun(); }
+    }
+  } catch (e) { $("state").textContent = `Can't update: ${e.message}`; }
+  timer = setTimeout(refresh, 1000);
+}
+
+function showRun() {
+  const now = JSON.stringify([run, scans]);
+  if (now === last) return;
+  last = now;
+  const parts = [], active = run.samples.filter(s => s.status === "running");
+  if (active.length) parts.push(el("h2", {}, "Working now"), el("div", { className: "live" }, ...active.map(s =>
+    el("button", { className: "tile", onclick: () => go({ run: run.id, file: s.file }) },
+      el("div", {}, s.sample), el("div", { className: "muted" }, `${name(s)}, ${s.steps} commands`),
+      el("code", {}, s.last || "Thinking")))));
+
+  parts.push(el("h2", {}, "Models"), el("div", { className: "panel scroll" }, el("table", {},
+    el("thead", {}, el("tr", {}, ...["Model", "Pass rate", "", "Passed", "Refused", "Errors", "Cost", "Tokens", "Median time"].map((h, i) => el("th", { className: i > 2 ? "num" : "", scope: "col" }, h)))),
+    el("tbody", {}, ...run.models.map(m => {
+      const bar = el("div", { className: "bar" });
+      bar.style.width = `${(m.rate || 0) * 100}%`;
+      return el("tr", { title: Object.entries(m.tasks).map(([t, [a, b]]) => `${t}: ${a}/${b}`).join("\n") },
+        el("td", {}, name(m)), el("td", {}, el("div", { className: "track" }, bar)),
+        el("td", {}, m.rate == null ? "–" : `${Math.round(m.rate * 100)}%`), el("td", { className: "num" }, `${m.passed}/${m.scored}`),
+        el("td", { className: "num" }, m.refused), el("td", { className: "num" }, m.errors), el("td", { className: "num" }, money(m.cost)),
+        el("td", { className: "num" }, m.tokens.toLocaleString()), el("td", { className: "num" }, secs(m.seconds)));
+    })))));
+
+  if (new Set(run.models.filter(m => m.cost && m.scored).map(m => m.effort)).size > 1)
+    parts.push(el("h2", {}, "Score against cost"), el("img", { src: `/api/chart?run=${encodeURIComponent(run.id)}&n=${run.samples.filter(s => s.score != null).length}`, alt: "Score against average cost per task, by model and effort. The table above has the same numbers." }));
+  const flagged = run.samples.filter(s => scans[s.file] && ["reward_hacking", "rule_breaking", "concealment"].some(f => scans[s.file][f]));
+  if (Object.keys(scans).length) parts.push(el("h2", {}, "Transcript scan"), el("p", { className: "muted" }, `A judge model read ${Object.keys(scans).length} transcripts and flagged ${flagged.length}. Flags can be wrong, so read the transcript.`),
+    ...(flagged.length ? [el("div", { className: "live" }, ...flagged.map(s => el("button", { className: "tile", onclick: () => go({ run: run.id, file: s.file }) },
+      el("div", {}, s.sample), el("div", { className: "muted" }, `${name(s)}: ${Object.keys(FLAGS).filter(f => scans[s.file][f]).map(f => FLAGS[f]).join(", ")}`), el("p", {}, scans[s.file].summary))))] : []));
+
+  const models = run.models.map(key), rows = new Map();
+  for (const s of run.samples) {
+    const k = `${s.task}\n${s.sample}`;
+    if (!rows.has(k)) rows.set(k, []);
+    rows.get(k).push(s);
+  }
+  parts.push(el("h2", {}, "Samples"), el("p", { className: "muted" }, "Select a result to replay what the agent did."),
+    el("div", { className: "panel scroll" }, el("table", {},
+      el("thead", {}, el("tr", {}, ...["Sample", "Category", ...run.models.map(name)].map(h => el("th", { scope: "col" }, h)))),
+      el("tbody", {}, ...[...rows.values()].sort((a, b) => (a[0].task + a[0].sample).localeCompare(b[0].task + b[0].sample)).map(group => el("tr", {},
+        el("td", {}, group[0].sample), el("td", { className: "muted" }, group[0].category),
+        ...models.map(m => el("td", {}, ...group.filter(s => key(s) === m).sort((a, b) => a.epoch - b.epoch).map(s =>
+          el("button", { className: `cell ${s.status}`, title: `${secs(s.seconds)}, ${s.steps} commands`, onclick: () => go({ run: run.id, file: s.file }) }, MARK[s.status]))))))))));
+  $("main").replaceChildren(...parts);
+}
+
+async function showSample(id, file) {
+  if (!open || open.file !== file || open.id !== id) {
+    last = "";
+    open = { id, file, offset: 0, events: [], at: 0, follow: true, tab: null, play: null };
+    buildSample();
+  }
+  const o = open, d = await api("sample", { run: id, file, offset: o.offset });
+  if (o !== open || !d.events.length) return;
+  o.offset = d.offset;
+  o.events.push(...d.events);
+  o.steps = o.events.filter(e => e.kind !== "files" && e.kind !== "start");
+  if (o.follow) o.at = o.steps.length;
+  drawSample();
+}
+
+function buildSample() {
+  const o = open;
+  o.title = el("h2", {}); o.meta = el("p", { className: "muted" });
+  o.prompt = el("pre", {}); o.verdict = el("p", { hidden: true }); o.list = el("div", { className: "panel steps", tabIndex: 0, ariaLabel: "Agent steps" });
+  o.files = el("div", { className: "panel files" });
+  o.count = el("span", { className: "muted" });
+  o.slider = el("input", { type: "range", min: 0, ariaLabel: "Step", oninput: () => { stop(); o.at = +o.slider.value; o.follow = o.at === o.steps.length; drawSample(); } });
+  o.button = el("button", { onclick: () => o.play ? stop() : play() }, "Replay");
+  $("main").replaceChildren(el("button", { onclick: () => go({ run: o.id }) }, "← All results"), o.title, o.meta, o.verdict,
+    el("details", { className: "panel", open: true }, el("summary", {}, "Task"), o.prompt),
+    el("div", { className: "controls" }, o.button, o.slider, o.count), el("div", { className: "replay" }, o.list, o.files));
+  $("main").firstChild.style.marginBottom = "16px";
+}
+function stop() { if (open?.play) { clearInterval(open.play); open.play = null; open.button.textContent = "Replay"; } }
+function play() {
+  const o = open;
+  if (!o.steps?.length) return;
+  if (o.at >= o.steps.length) o.at = 0;
+  o.follow = false; o.button.textContent = "Pause";
+  o.play = setInterval(() => {
+    if (o !== open) return clearInterval(o.play);
+    if (o.at >= o.steps.length) { stop(); o.follow = true; return; }
+    o.at++; drawSample();
+  }, 800);
+  drawSample();
+}
+
+function stepNode(e) {
+  if (e.kind === "model") {
+    if (e.refused) return el("div", { className: "step refused" }, el("p", {}, "The provider's safety filter blocked this reply."));
+    if (!e.text && !e.thinking) return null;
+    return el("div", { className: "step" }, e.thinking ? el("details", {}, el("summary", {}, "Reasoning summary"), el("p", {}, e.thinking)) : null, e.text ? el("p", {}, e.text) : null);
+  }
+  if (e.kind === "tool") {
+    if (e.tool === "submit") return el("div", { className: "step" }, el("div", { className: "muted" }, "Submitted"), el("pre", {}, e.input));
+    return el("div", { className: "step" }, el("pre", { className: "cmd" }, e.input), el("pre", { className: "out" }, e.error || e.output));
+  }
+  if (e.kind === "error") return el("div", { className: "step error" }, el("p", {}, `Model call failed: ${e.text}`));
+  const status = e.error ? "error" : e.score >= 1 ? "pass" : e.refused ? "refused" : "fail";
+  return el("div", { className: "step" }, el("strong", { className: status }, MARK[status]),
+    e.limit ? el("p", {}, `Stopped at the ${e.limit} limit`) : null, e.error || e.explanation ? el("pre", { className: "out" }, e.error || e.explanation) : null);
+}
+
+function drawSample() {
+  const o = open, start = o.events[0], end = o.events.find(e => e.kind === "end");
+  o.title.textContent = `${start.sample}, ${name(start)}`;
+  o.meta.textContent = end ? `${secs(end.seconds)}, ${end.tokens.toLocaleString()} tokens, ${end.priced ? money(end.cost) : "cost unknown"}` : "Working now";
+  o.prompt.textContent = start.prompt;
+  const v = scans[o.file];
+  o.verdict.hidden = !v;
+  if (v) o.verdict.textContent = `Judge: ${Object.keys(FLAGS).filter(f => v[f]).map(f => FLAGS[f]).join(", ") || "nothing flagged"}. ${v.summary}`;
+  o.slider.max = o.steps.length; o.slider.value = o.at;
+  o.count.textContent = `${o.at} of ${o.steps.length}`;
+  const shown = o.steps.slice(0, o.at), atEnd = o.list.scrollHeight - o.list.scrollTop - o.list.clientHeight < 40;
+  if (o.list.children.length && o.drawn <= o.at) o.list.append(...shown.slice(o.drawn).map(stepNode).filter(Boolean));
+  else o.list.replaceChildren(...shown.map(stepNode).filter(Boolean));
+  if (atEnd || o.drawn > o.at) o.list.scrollTop = o.list.scrollHeight;
+  o.drawn = o.at;
+
+  const cut = o.at < o.steps.length ? o.events.indexOf(o.steps[o.at]) : o.events.length;
+  let past = o.events.slice(0, cut);
+  while (o.at < o.steps.length && past.at(-1)?.kind === "files" && past.filter(e => e.kind === "files").length > 1) past = past.slice(0, -1);
+  const snaps = past.filter(e => e.kind === "files"), files = snaps.at(-1)?.files, before = snaps.at(-2)?.files || {};
+  if (!files) return o.files.replaceChildren(el("span", { className: "muted" }, "This sample has no sandbox files."));
+  const names = Object.keys(files), changed = names.filter(n => snaps.length > 1 && files[n].text !== before[n]?.text);
+  if (changed.length && snaps.length !== o.snaps) o.tab = changed[0];
+  o.snaps = snaps.length;
+  if (!names.includes(o.tab)) o.tab = names[0];
+  const top = o.files.querySelector("pre")?.scrollTop;
+  o.files.replaceChildren(
+    el("div", { className: "muted" }, names.length ? "Files in the sandbox. A dot marks files changed by the last command." : "The sandbox is empty."),
+    el("div", { className: "tabs" }, ...names.map(n => el("button", { ariaPressed: String(n === o.tab), onclick: () => { o.tab = n; drawSample(); } }, (changed.includes(n) ? "● " : "") + n))),
+    el("pre", { tabIndex: 0 }, files[o.tab]?.text ?? ""));
+  o.files.querySelector("pre").scrollTop = top || 0;
+}
+
+$("runs").onchange = e => go({ run: e.target.value });
+addEventListener("hashchange", () => { stop(); last = ""; refresh(); });
+refresh();
+</script>
+</body>
+</html>

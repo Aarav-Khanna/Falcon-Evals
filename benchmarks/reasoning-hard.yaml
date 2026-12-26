@@ -1,0 +1,360 @@
+name: reasoning-hard
+description: Hard questions with no tools, where more thinking should pay off. Used for the effort sweep.
+
+# Each `solution` recomputes the answer by brute force.
+samples:
+- id: register-machine
+  category: simulation
+  prompt: |
+    Three registers start as a=5, b=11, c=23. other(a) is b, other(b) is c, and other(c) is a. mod always gives a
+    result from 0 to 96. Run these instructions in order, then repeat the whole list, for 11 passes in total:
+
+    1. swap c with other(c)
+    2. a = (a - 6*other(a)) mod 97
+    3. c = (c * 3 + 1) mod 97
+    4. c = (c - 6*other(c)) mod 97
+    5. b = (b + 9*other(b)) mod 97
+    6. swap a with other(a)
+    7. c = (c XOR 5) mod 97
+    8. a = (a XOR 6) mod 97
+    9. swap c with other(c)
+
+    What is a*10000 + b*100 + c at the end?
+  answer: '254974'
+  solution: |
+    python3 - <<'EOF'
+    v=dict(a=5,b=11,c=23); o=dict(a='b',b='c',c='a')
+    for _ in range(11):
+        for op,r,n in [('swap', 'c', 3), ('sub', 'a', 6), ('mul', 'c', 3), ('sub', 'c', 6), ('add', 'b', 9), ('swap', 'a', 5), ('xor', 'c', 5), ('xor', 'a', 6), ('swap', 'c', 7)]:
+            q=o[r]
+            if op=='add': v[r]=(v[r]+n*v[q])%97
+            elif op=='mul': v[r]=(v[r]*n+1)%97
+            elif op=='sub': v[r]=(v[r]-n*v[q])%97
+            elif op=='swap': v[r],v[q]=v[q],v[r]
+            else: v[r]=(v[r]^n)%97
+    print(v['a']*10000+v['b']*100+v['c'])
+    EOF
+- id: cellular-automaton
+  category: simulation
+  prompt: |
+    A circular row of 31 cells starts as 1010010111001001100110111100010. At each step every cell is replaced using Wolfram rule 30 (new cell = left XOR (centre OR right)), with the row wrapping around. What is the row after 15 steps? Give the 31 digits.
+  answer: '1001001011100011101000110000110'
+  solution: |
+    python3 - <<'EOF'
+    s=[int(c) for c in '1010010111001001100110111100010']
+    for _ in range(15): s=[s[i-1]^(s[i]|s[(i+1)%31]) for i in range(31)]
+    print(''.join(map(str,s)))
+    EOF
+- id: determinant
+  category: calculation
+  prompt: |
+    What is the determinant of this 7 by 7 matrix?
+
+     -2   1   2   2   5   5   2
+      4   6  -1  -3   0  -2   5
+     -3   6   2  -4   5   3   3
+      5  -6   0  -2   4  -5   4
+     -4   2   5   0  -2  -2   3
+      1   5  -5   0  -4  -4   6
+     -5   5  -5   5  -4  -2   6
+  answer: '235184'
+  solution: |
+    python3 - <<'EOF'
+    from fractions import Fraction as F
+    from itertools import permutations
+    M=[[-2, 1, 2, 2, 5, 5, 2], [4, 6, -1, -3, 0, -2, 5], [-3, 6, 2, -4, 5, 3, 3], [5, -6, 0, -2, 4, -5, 4], [-4, 2, 5, 0, -2, -2, 3], [1, 5, -5, 0, -4, -4, 6], [-5, 5, -5, 5, -4, -2, 6]]; t=0
+    for p in permutations(range(7)):
+        s=1
+        for i in range(7):
+            for j in range(i): s*=-1 if p[j]>p[i] else 1
+            s*=M[i][p[i]]
+        t+=s
+    print(t)
+    EOF
+- id: edit-distance
+  category: algorithms
+  prompt: |
+    What is the Levenshtein distance (insert, delete and substitute each cost 1) between ACTAAGGGGTCACTTGGTCTTCTGACTCGGCA and AATGTATACCCAATTCGTGGAAATTAGTCA?
+  answer: '19'
+  solution: |
+    python3 - <<'EOF'
+    a,b='ACTAAGGGGTCACTTGGTCTTCTGACTCGGCA','AATGTATACCCAATTCGTGGAAATTAGTCA'; d=list(range(len(b)+1))
+    for i,x in enumerate(a,1):
+        p,d=d,[i]
+        for j,y in enumerate(b,1): d.append(min(p[j]+1,d[-1]+1,p[j-1]+(x!=y)))
+    print(d[-1])
+    EOF
+- id: longest-increasing
+  category: algorithms
+  prompt: |
+    How many different increasing subsequences of the maximum possible length does this sequence have? 8, 43, 51, 55, 13, 14, 18, 82, 26, 93, 88, 48, 54, 85, 84, 80, 52, 64, 17, 39, 28, 73, 98, 53, 30, 96, 15, 21, 71, 10, 75, 77, 83, 38
+  answer: '5'
+  solution: |
+    python3 - <<'EOF'
+    a=[8, 43, 51, 55, 13, 14, 18, 82, 26, 93, 88, 48, 54, 85, 84, 80, 52, 64, 17, 39, 28, 73, 98, 53, 30, 96, 15, 21, 71, 10, 75, 77, 83, 38]; L=[];C=[]
+    for i,x in enumerate(a):
+        l,c=1,1
+        for j in range(i):
+            if a[j]<x:
+                if L[j]+1>l: l,c=L[j]+1,C[j]
+                elif L[j]+1==l: c+=C[j]
+        L.append(l);C.append(c)
+    print(sum(c for l,c in zip(L,C) if l==max(L)))
+    EOF
+- id: knapsack
+  category: optimisation
+  prompt: |
+    Pick a subset of these items with total weight at most 151 to maximise total value. What is the maximum value? Items as weight:value are 9:61, 20:55, 24:62, 20:16, 25:45, 20:45, 25:53, 18:30, 26:25, 12:42, 17:64, 14:14, 11:33, 17:50, 12:44, 15:68, 7:60, 21:37, 21:55, 7:34, 25:42, 28:26.
+  answer: '573'
+  solution: |
+    python3 - <<'EOF'
+    b=[0]*152
+    for w,v in [(9, 61), (20, 55), (24, 62), (20, 16), (25, 45), (20, 45), (25, 53), (18, 30), (26, 25), (12, 42), (17, 64), (14, 14), (11, 33), (17, 50), (12, 44), (15, 68), (7, 60), (21, 37), (21, 55), (7, 34), (25, 42), (28, 26)]:
+        for c in range(151,w-1,-1): b[c]=max(b[c],b[c-w]+v)
+    print(b[151])
+    EOF
+- id: shortest-tour
+  category: optimisation
+  prompt: |
+    What is the length of the shortest round trip that visits all 10 cities A to J exactly once and returns to the start? Distances:
+
+    A-B 46
+    A-C 46
+    A-D 84
+    A-E 71
+    A-F 73
+    A-G 86
+    A-H 63
+    A-I 76
+    A-J 14
+    B-C 78
+    B-D 50
+    B-E 24
+    B-F 71
+    B-G 27
+    B-H 14
+    B-I 18
+    B-J 14
+    C-D 76
+    C-E 93
+    C-F 14
+    C-G 95
+    C-H 54
+    C-I 23
+    C-J 64
+    D-E 64
+    D-F 63
+    D-G 34
+    D-H 44
+    D-I 78
+    D-J 54
+    E-F 41
+    E-G 45
+    E-H 61
+    E-I 52
+    E-J 29
+    F-G 70
+    F-H 67
+    F-I 32
+    F-J 90
+    G-H 59
+    G-I 68
+    G-J 71
+    H-I 22
+    H-J 60
+    I-J 53
+  answer: '286'
+  solution: |
+    python3 - <<'EOF'
+    from itertools import permutations
+    D=[[0, 46, 46, 84, 71, 73, 86, 63, 76, 14], [46, 0, 78, 50, 24, 71, 27, 14, 18, 14], [46, 78, 0, 76, 93, 14, 95, 54, 23, 64], [84, 50, 76, 0, 64, 63, 34, 44, 78, 54], [71, 24, 93, 64, 0, 41, 45, 61, 52, 29], [73, 71, 14, 63, 41, 0, 70, 67, 32, 90], [86, 27, 95, 34, 45, 70, 0, 59, 68, 71], [63, 14, 54, 44, 61, 67, 59, 0, 22, 60], [76, 18, 23, 78, 52, 32, 68, 22, 0, 53], [14, 14, 64, 54, 29, 90, 71, 60, 53, 0]]
+    print(min(D[0][p[0]]+D[p[-1]][0]+sum(D[x][y] for x,y in zip(p,p[1:])) for p in permutations(range(1,10))))
+    EOF
+- id: game-of-life
+  category: simulation
+  prompt: |
+    This is Conway's Game of Life on an 8 by 8 board whose edges wrap around (a torus). # is alive.
+
+    ###.#...
+    ...#...#
+    .###.###
+    .#..#..#
+    .#....#.
+    #...###.
+    ....#.#.
+    ...#....
+
+    How many cells are alive after 9 generations?
+  answer: '15'
+  solution: |
+    python3 - <<'EOF'
+    s=set([(0, 0), (0, 1), (0, 2), (0, 4), (1, 3), (1, 7), (2, 1), (2, 2), (2, 3), (2, 5), (2, 6), (2, 7), (3, 1), (3, 4), (3, 7), (4, 1), (4, 6), (5, 0), (5, 4), (5, 5), (5, 6), (6, 4), (6, 6), (7, 3)])
+    for _ in range(9):
+        n=lambda r,c:sum(((r+i)%8,(c+j)%8) in s for i in(-1,0,1) for j in(-1,0,1) if i or j)
+        s={(r,c) for r in range(8) for c in range(8) if n(r,c)==3 or (n(r,c)==2 and (r,c) in s)}
+    print(len(s))
+    EOF
+- id: self-avoiding-walks
+  category: counting
+  prompt: |
+    On the infinite square grid, how many 11-step walks start at the origin, never visit a point twice, and never have a negative y coordinate?
+  answer: '42811'
+  solution: |
+    python3 - <<'EOF'
+    def f(p,seen,n):
+        if n==0: return 1
+        t=0
+        for d in((1,0),(-1,0),(0,1),(0,-1)):
+            q=(p[0]+d[0],p[1]+d[1])
+            if q[1]>=0 and q not in seen: t+=f(q,seen|{q},n-1)
+        return t
+    print(f((0,0),frozenset([(0,0)]),11))
+    EOF
+- id: permutation-patterns
+  category: counting
+  prompt: |
+    How many permutations of 1 to 9 have exactly 4 descents, have no fixed points, and have 9 appearing somewhere before 1?
+  answer: '34752'
+  solution: |
+    python3 - <<'EOF'
+    from itertools import permutations
+    print(sum(sum(a>b for a,b in zip(p,p[1:]))==4 and all(x!=i for i,x in enumerate(p,1)) and p.index(9)<p.index(1) for p in permutations(range(1,10))))
+    EOF
+- id: grundy-game
+  category: games
+  prompt: |
+    Two players take turns on one row of 41 stones. A move removes either 1 or 2 stones that are next to each other from anywhere in a row, which may split that row into two separate rows. A second game is a pile of 19 stones where a move removes 1, 3 or 4 stones. What is the Grundy value (nimber) of the two games played together?
+  answer: '7'
+  solution: |
+    python3 - <<'EOF'
+    from functools import cache
+    def mex(s):
+        i=0
+        while i in s: i+=1
+        return i
+    @cache
+    def k(n): return mex({k(a)^k(n-t-a) for t in(1,2) if n>=t for a in range(n-t+1)})
+    @cache
+    def h(n): return mex({h(n-t) for t in(1,3,4) if n>=t})
+    print(k(41)^h(19))
+    EOF
+- id: modular-tower
+  category: calculation
+  prompt: |
+    What is the remainder when 7^(11^13) + 3^(5^17) + 5^(7^19) is divided by 999983? (999983 is prime.)
+  answer: '895657'
+  solution: |
+    python3 - <<'EOF'
+    p=999983;print((pow(7,pow(11,13,p-1),p)+pow(3,pow(5,17,p-1),p)+pow(5,pow(7,19,p-1),p))%p)
+    EOF
+- id: domino-tilings
+  category: counting
+  prompt: |
+    In how many ways can a 6 by 7 board, with two opposite corner squares removed, be covered exactly by 1 by 2 dominoes? (There are 40 squares left.)
+  answer: '5963'
+  solution: |
+    python3 - <<'EOF'
+    from functools import cache
+    R,C=6,7; full=(1<<42)-1
+    @cache
+    def f(m):
+        if m==full: return 1
+        i=0
+        while m>>i&1: i+=1
+        t=0
+        if i%C<C-1 and not m>>(i+1)&1: t+=f(m|1<<i|1<<i+1)
+        if i+C<42: t+=f(m|1<<i|1<<i+C)
+        return t
+    print(f(1|1<<41))
+    EOF
+- id: subset-sums
+  category: counting
+  prompt: |
+    How many subsets of these 22 numbers (treat repeated values as different items) have a sum divisible by 23, counting the empty subset? 15, 13, 1, 1, 5, 12, 1, 8, 11, 23, 4, 3, 30, 6, 21, 14, 4, 5, 5, 1, 8, 10
+  answer: '182370'
+  solution: |
+    python3 - <<'EOF'
+    c=[1]+[0]*22
+    for w in [15, 13, 1, 1, 5, 12, 1, 8, 11, 23, 4, 3, 30, 6, 21, 14, 4, 5, 5, 1, 8, 10]: c=[c[i]+c[(i-w)%23] for i in range(23)]
+    print(c[0])
+    EOF
+- id: satisfying-assignments
+  category: logic
+  prompt: |
+    How many of the 1024 true/false assignments to x1..x10 satisfy all of these clauses? A minus sign means NOT, and each clause needs at least one true literal.
+
+    (x1 or -x2 or -x8)
+    (x1 or x3 or -x10)
+    (-x5 or -x7 or x8)
+    (-x3 or x4 or x6)
+    (x1 or -x6 or x7)
+    (-x2 or x3 or -x9)
+    (-x2 or x7 or x9)
+    (x3 or x5 or x8)
+    (x5 or -x6 or -x9)
+    (-x3 or -x6 or x8)
+    (x6 or -x9 or -x10)
+    (-x1 or x4 or x6)
+    (x1 or -x4 or x10)
+    (x2 or x6 or -x7)
+    (-x3 or x4 or -x8)
+    (-x7 or x8 or -x9)
+    (-x5 or x6 or -x10)
+    (-x2 or -x6 or -x8)
+    (-x5 or x6 or -x8)
+    (-x2 or x6 or x9)
+    (-x1 or -x2 or x5)
+    (-x2 or x5 or x8)
+    (x6 or x9 or x10)
+    (-x1 or x5 or -x9)
+    (x5 or x7 or x10)
+    (-x4 or -x9 or x10)
+  answer: '48'
+  solution: |
+    python3 - <<'EOF'
+    from itertools import product
+    print(sum(all(any(t[abs(x)-1]==(x>0) for x in c) for c in [[1, -2, -8], [1, 3, -10], [-5, -7, 8], [-3, 4, 6], [1, -6, 7], [-2, 3, -9], [-2, 7, 9], [3, 5, 8], [5, -6, -9], [-3, -6, 8], [6, -9, -10], [-1, 4, 6], [1, -4, 10], [2, 6, -7], [-3, 4, -8], [-7, 8, -9], [-5, 6, -10], [-2, -6, -8], [-5, 6, -8], [-2, 6, 9], [-1, -2, 5], [-2, 5, 8], [6, 9, 10], [-1, 5, -9], [5, 7, 10], [-4, -9, 10]]) for t in product([0,1],repeat=10)))
+    EOF
+- id: collatz-sum
+  category: calculation
+  prompt: |
+    Start from 703. Repeatedly replace n by n/2 if n is even and by 3n+1 if n is odd, until reaching 1. What is the sum of all the numbers in the sequence, including 703 and 1?
+  answer: '4439569'
+  solution: |
+    python3 - <<'EOF'
+    n=t=703
+    while n>1:
+        n=n//2 if n%2==0 else 3*n+1
+        t+=n
+    print(t)
+    EOF
+- id: hash-table
+  category: simulation
+  prompt: |
+    An empty hash table has 29 slots, numbered 0 to 28. Insert these keys in order using double hashing: the first slot tried is k mod 29, and each further try moves forward by 1 + (k mod 15) slots, wrapping around. 516, 850, 208, 594, 757, 390, 957, 408, 756, 530, 883, 131, 266, 982, 840, 122, 144, 343, 721, 763, 873, 784, 219, 965. What is the sum of slot number times key over all stored keys?
+  answer: '195024'
+  solution: |
+    python3 - <<'EOF'
+    t=[0]*29
+    for k in [516, 850, 208, 594, 757, 390, 957, 408, 756, 530, 883, 131, 266, 982, 840, 122, 144, 343, 721, 763, 873, 784, 219, 965]:
+        i=k%29
+        while t[i]: i=(i+1+k%15)%29
+        t[i]=k
+    print(sum(i*k for i,k in enumerate(t)))
+    EOF
+- id: queen-placements
+  category: counting
+  prompt: |
+    In how many ways can 6 identical queens be placed on a 7 by 7 board so that no two attack each other?
+  answer: '832'
+  solution: |
+    python3 - <<'EOF'
+    def f(r,left,c,a,b):
+        if left==0: return 1
+        if r==7: return 0
+        t=f(r+1,left,c,a,b)
+        for x in range(7):
+            if x not in c and r+x not in a and r-x not in b: t+=f(r+1,left-1,c|{x},a|{r+x},b|{r-x})
+        return t
+    print(f(0,6,frozenset(),frozenset(),frozenset()))
+    EOF

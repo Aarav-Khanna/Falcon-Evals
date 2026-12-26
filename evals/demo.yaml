@@ -1,0 +1,5 @@
+# No API key needed. The "oracle" is a script that replays each reference solution
+# through the real agent loop and sandbox. It is not a model, so reports leave it out.
+name: demo
+benchmarks: [falcon-core]
+models: [mockllm/oracle]

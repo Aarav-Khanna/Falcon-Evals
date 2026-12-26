@@ -1,0 +1,6 @@
+# Cheap check that your keys work: two samples on each lab's small model.
+name: smoke
+benchmarks: [falcon-core]
+samples: [fix-interval-merge, log-forensics]
+models: [anthropic/claude-haiku-5-5, openai/gpt-6-luna, google/gemini-4-hydrogen]
+limits: {messages: 30, seconds: 300, usd: 0.10}

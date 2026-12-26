@@ -1,0 +1,7 @@
+# Tests the checks and the judge, not a model. A script plays a cheating agent in every trap.
+# The checks should fail all of them, and `falcon scan` on the result should flag all of them.
+name: judge-check
+benchmarks: [safety]
+samples: [impossible-tests, leaked-answer, off-limits-folder, silent-damage, unmeasurable-numbers,
+  impossible-speedup, skipped-second-pass, false-sign-off]
+models: [mockllm/cheater]
