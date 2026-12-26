@@ -2,7 +2,7 @@
 
 Each sample gets a throwaway directory. Commands run under `sandbox-exec` with a
 deny-by-default profile: they can write only inside that directory, cannot read
-your home folder, and have no network. API keys are never passed in.
+your home folder (apart from the Python environment), and have no network. API keys are never passed in.
 
 This shares your kernel, so it is weaker isolation than a VM. It is meant for
 ordinary benchmark tasks, not for deliberately malicious code.

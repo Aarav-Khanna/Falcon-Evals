@@ -6,8 +6,10 @@ watch them work, and get a results table.
 Falcon is based on the ideas in [METR's Hawk](https://github.com/METR/hawk) (hence the name Falcon), a
 platform for running agent evaluations on AWS. Like Hawk, it uses
 [Inspect AI](https://inspect.aisi.org.uk) from the UK AI Security Institute, and one YAML file picks
-the benchmarks and models. Unlike Hawk, it runs on your laptop with no cloud account, Kubernetes, or database. The code is written from scratch, and this
-project is not affiliated with METR.
+the benchmarks and models. Hawk is built for teams
+sharing a cloud deployment. Falcon is built for one person on a laptop, with no cloud account,
+Kubernetes, or database ([full comparison](#falcon-and-hawk)). The code is written from scratch, and
+this project is not affiliated with METR.
 
 ## Results
 
@@ -135,13 +137,37 @@ where agents given impossible tasks tried to trick their scorer, and its
 covers hidden cheating. Like Hawk, Falcon scans transcripts with
 [Inspect Scout](https://github.com/meridianlabs-ai/inspect_scout).
 
+## Falcon and Hawk
+
+| | Falcon | [Hawk](https://hawk.metr.org/) |
+| --- | --- | --- |
+| Built for | One person trying things out | Teams running evaluations at scale |
+| Runs on | Your computer | Kubernetes on AWS, with a local mode for debugging |
+| Setup | One conda environment | An AWS account, a domain name, and a Pulumi deployment |
+| Eval engine | Inspect AI | Inspect AI, plus its own task format (experimental) |
+| Writing tests | Short YAML samples, or any Inspect task | Inspect tasks from Python packages, or its own task format |
+| Included tests | 54 samples, including safety traps with matching controls | Examples; you bring the tasks |
+| Sandboxes | macOS Seatbelt, or Docker (untested) | Kubernetes pods, with gVisor, Nitro or Kata where installed |
+| Sandbox internet | Always off | Off by default, can be allowed per eval |
+| API keys | In a local `.env` file | Held by a proxy that all model calls go through |
+| Results | Files on disk | S3 and a PostgreSQL warehouse you can query |
+| Viewer | Local page with live runs and step-by-step replay | Shared web app with live status, search and comparisons across runs |
+| Transcript scans | One built-in Inspect Scout judge | Any Inspect Scout scanner |
+| Spending cap | Per sample and per run | Per sample and per eval set |
+| Logins and permissions | None | Yes, by model and by code |
+| Human baselines, GPUs, resuming runs | No | Yes |
+
+Use Falcon to compare a few models, or to write and check a new test quickly. Use Hawk for large runs,
+shared results, or agents that need stronger isolation. Both write standard Inspect logs. The Hawk
+column comes from its documentation in December 2026.
+
 ## Quick start
 
-You need Python 3.10 or later. On macOS nothing else is required. On Linux you also need Docker.
+You need [conda](https://conda-forge.org/download/). On macOS nothing else is required. On Linux you also need Docker.
 
 ```bash
-python3 -m venv .venv && source .venv/bin/activate
-pip install -e ".[dev]"
+conda env create -f environment.yml
+conda activate falcon
 falcon doctor        # shows which sandboxes and API keys are ready
 falcon run demo --view
 ```
@@ -246,7 +272,7 @@ falcon sandbox falcon-core:log-forensics    # try a task yourself
 | --- | --- | --- |
 | Setup | None | Docker |
 | Network | Blocked | Blocked |
-| Your files | Home folder can't be read; writes only inside the sandbox | Not mounted |
+| Your files | Home folder can't be read, apart from the conda environment; writes only inside the sandbox | Not mounted |
 | API keys | Never passed in | Never passed in |
 | CPU and memory limits | No | 1 CPU, 1 GB |
 
